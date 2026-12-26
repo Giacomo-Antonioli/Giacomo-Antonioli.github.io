@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAR Swarm</title>
+<meta name="description" content="A simulated drone swarm that searches an area, maps it and reaches victims by organising itself. Built with ROS 2 and PX4.">
+<style>
+@font-face{font-family:Overpass;src:url(overpass.woff2) format("woff2");font-weight:400 800;font-display:swap}
+:root{color-scheme:light;--pine:#12352f;--deep:#0c2622;--paper:#fff;--moss:#dfe9d2;--ink:#10231f;--soft:#48605a;--go:#ff5a1f;--mist:#c9dcd3}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 Overpass,"Trebuchet MS",sans-serif;overflow-x:clip}
+h1,h2,h3,p,ol,ul,dl,dd,figure{margin:0;padding:0}
+h1{font-size:clamp(40px,5vw,60px);line-height:1.02;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(30px,3.6vw,44px);line-height:1.08;font-weight:800;letter-spacing:-.015em;max-width:20ch}
+h3{font-size:21px;line-height:1.25;font-weight:700}
+a{color:inherit;text-underline-offset:3px}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:6px;min-height:44px;padding:8px 18px;cursor:pointer;background:var(--go);color:#1d0a02}
+button.quiet{background:transparent;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+:focus-visible{outline:3px solid var(--go);outline-offset:3px}
+.band{padding:clamp(48px,7vw,96px) max(5vw,20px)}
+.in{max-width:1240px;margin:auto}
+nav{position:absolute;inset:0 0 auto;z-index:2;display:flex;flex-wrap:wrap;gap:4px 24px;padding:14px max(5vw,20px);color:#fff}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}nav b{margin-right:auto;padding:10px 0}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);background:var(--pine);color:#fff;min-height:min(92vh,800px)}
+.say{padding:110px 32px 40px max(5vw,20px);display:flex;flex-direction:column;justify-content:center;gap:22px}
+.say p{color:var(--mist);max-width:38ch;font-size:19px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.field{position:relative;background:var(--deep);min-height:460px}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:manipulation}
+.radio{background:var(--deep);color:#fff;padding:28px max(5vw,20px) 36px}
+.radio .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:28px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 32px;margin-top:14px}.stats dt{font-size:15px;color:var(--mist)}.stats dd{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.note{font-size:15px;color:var(--mist);margin-top:14px;max-width:48ch}
+#hear{list-style:none}#hear li{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:12px;align-items:center;padding:5px 0;border-top:1px solid #ffffff26}
+#hear button{min-width:104px;font-size:15px;padding:4px 10px}#hear span{color:var(--mist)}#hear .lost{color:#ffb091}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;list-style:none;margin-top:44px;counter-reset:s}
+.steps svg{width:100%;height:auto;display:block;margin-bottom:16px;background:var(--moss);border-radius:8px}
+.steps p{color:var(--soft);margin-top:6px}
+.moss{background:var(--moss)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center}
+.two p{margin-top:18px;max-width:56ch}.land{width:100%;height:auto;display:block}
+.stages{list-style:none;margin-top:36px;columns:2;column-gap:56px}
+.stages li{break-inside:avoid;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:14px 0;border-top:2px solid var(--ink)}
+.stages span{grid-column:1/-1;color:var(--soft)}.stages em{font-style:normal;font-weight:700;color:var(--soft)}
+.stages .now em{background:var(--go);color:#1d0a02;padding:0 10px;border-radius:4px}
+.pine{background:var(--pine);color:#fff}.pine .two{align-items:start}
+.pine ul{list-style:none;margin-top:22px}.pine li{padding:12px 0;border-top:1px solid #ffffff33}.pine li span{display:block;color:var(--mist)}
+footer{background:var(--deep);color:var(--mist);padding:28px max(5vw,20px)}footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+@media(max-width:900px){.hero,.radio .in,.two{grid-template-columns:minmax(0,1fr)}.hero{min-height:0}.say{padding:96px 20px 28px}.field{height:62vh;min-height:380px}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.stages{columns:1}}
+@media(max-width:560px){nav a:not(:last-child){display:none}.steps{grid-template-columns:minmax(0,1fr)}#hear li{grid-template-columns:70px minmax(0,1fr) auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav aria-label="Page"><b>SAR Swarm</b><a href="#how">How it works</a><a href="#today">What flies today</a><a href="#plan">Roadmap</a><a href="../">Giacomo Antonioli</a></nav>
+<header class="hero">
+  <div class="say">
+    <h1>Drones that decide together</h1>
+    <p>One computer gives the goal. The swarm works out how to search the area, share a map and reach every victim, using only what each drone hears by radio.</p>
+    <div class="row"><button id="again">New mission</button><button id="view" class="quiet" aria-pressed="false">Show only what the PC knows</button></div>
+  </div>
+  <div class="field"><canvas id="c" role="img" aria-label="Five animated drones searching an area seen from above. Lines show which drones can hear each other."></canvas></div>
+</header>
+<section class="radio" aria-label="Live mission"><div class="in">
+  <div>
+    <dl class="row stats"><div><dt>Area searched</dt><dd id="sA">0%</dd></div><div><dt>Victims reached</dt><dd id="sV">0 of 5</dd></div></dl>
+    <p class="note">This is a small illustration that runs in your browser. It is not the project's flight simulator. Click a drone, or use the buttons, to cut it off and watch the others take over.</p>
+  </div>
+  <div><h3>What the PC hears</h3><ul id="hear"></ul></div>
+</div></section>
+<main>
+<section class="band" id="how"><div class="in">
+  <h2>The PC says what. The swarm decides how.</h2>
+  <ol class="steps" id="steps"></ol>
+</div></section>
+<section class="band moss" id="today"><div class="in two">
+  <figure><svg class="land" id="land" viewBox="0 0 520 440" role="img" aria-label="Five landing points around the target, all between 0.2 and 0.75 metres away and inside the 1.5 metre limit"></svg></figure>
+  <div>
+    <h2>One drone flies on its own</h2>
+    <p>The first milestone runs the real PX4 flight software in simulation. A C++ program takes the drone to 5 m, flies about 11 m to a waypoint and lands.</p>
+    <p>Five flights in a row landed between 0.2 and 0.75 m from the target, by the drone's own position estimate.</p>
+    <p>A hovering drone wanders by almost a metre on simulated GPS, even without wind. That is why the swarm will keep 4 m between drones outdoors.</p>
+  </div>
+</div></section>
+<section class="band" id="plan"><div class="in">
+  <h2>From one drone to a rescue indoors</h2>
+  <ol class="stages" id="stages"></ol>
+</div></section>
+<section class="band pine"><div class="in two">
+  <div><h2>Built with</h2><ul>
+    <li><b>PX4 1.18</b><span>Flight software, the same code that runs on real drones</span></li>
+    <li><b>ROS 2 Jazzy</b><span>Connects the programs of each drone</span></li>
+    <li><b>Gazebo Harmonic</b><span>3D world with obstacles and sensors, next in line</span></li>
+    <li><b>C++</b><span>For all of the project's own programs, from flight to radio</span></li>
+  </ul></div>
+  <div><h2>Papers behind it</h2><ul>
+    <li><a href="https://arxiv.org/abs/2008.12610">Collaborative Multi-Robot Systems for Search and Rescue</a><span>Queralta et al., 2020. Survey of the field</span></li>
+    <li><a href="https://arxiv.org/abs/2606.01970">Market-Based Replanning for Safety-Critical UAV Swarms</a><span>Giacomossi et al., 2026. Auctions when drones fail</span></li>
+    <li><a href="https://arxiv.org/abs/2609.19208">CC-OPI: Online Distributed Task Allocation for UAV Swarms</a><span>Liu et al., 2026. Sharing work over a short radio range</span></li>
+    <li><a href="https://doi.org/10.1109/cira.1997.613851">A frontier-based approach for autonomous exploration</a><span>Yamauchi, 1997. How a robot chooses where to look next</span></li>
+  </ul></div>
+</div></section>
+</main>
+<footer><div class="in"><span>A free-time project by <a href="../">Giacomo Antonioli</a>. In simulation for now, real flights later.</span><span>Page layout inspired by academic project pages. Typeface: Overpass.</span></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i);
+const dr=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-12-12 12 12M12-12-12 12" stroke="#10231f" stroke-width="4"/>${[[-12,-12],[12,-12],[-12,12],[12,12]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="#fff" stroke="#10231f" stroke-width="2.5"/>`).join('')}<circle r="6" fill="#10231f"/></g>`;
+const pc=(x,y)=>`<g transform="translate(${x} ${y})"><rect x="-20" y="-15" width="40" height="26" rx="3" fill="#10231f"/><rect x="-16" y="-11" width="32" height="18" fill="#c9dcd3"/><path d="M-26 15h52" stroke="#10231f" stroke-width="5" stroke-linecap="round"/></g>`;
+const vic=(x,y)=>`<g transform="translate(${x} ${y})"><circle r="13" fill="#ff5a1f"/><path d="M-6 0h12M0-6v12" stroke="#fff" stroke-width="4"/></g>`;
+const ln=(d,x='')=>`<path d="${d}" fill="none" stroke="#12352f" stroke-width="2.5" stroke-dasharray="5 6" ${x}/>`;
+$('steps').innerHTML=[
+['Receive the goal','The PC sends the mission once: the area, the goal and the limits. Drones pass it on to those out of range.',ln('M50 120 120 70M120 70 205 45M120 70 190 125')+pc(48,122)+dr(120,70)+dr(208,45)+dr(195,125)],
+['Split the search','Each drone heads for unexplored ground and avoids places its neighbours have already chosen.','<path d="M0 0h92v160H0z" fill="#bdd3a7"/><path d="M170 0h90v160h-90z" fill="#a3c08d"/>'+dr(46,80)+dr(130,50)+dr(215,95)],
+['Bid for victims','Drones compare distance and battery. The best placed one goes, and the others keep searching.',ln('M200 50 118 88')+ln('M50 40 100 80','opacity=".35"')+vic(108,92)+dr(205,48)+dr(48,38)],
+['Cover for each other','If a drone goes silent, its tasks are offered again. If the PC goes silent, the mission carries on.',ln('M205 110 140 60')+vic(130,52)+'<g opacity=".28">'+dr(52,100)+'</g><path d="M30 78 74 122M74 78 30 122" stroke="#ff5a1f" stroke-width="6"/>'+dr(210,114)]
+].map(s=>`<li><svg viewBox="0 0 260 160" aria-hidden="true">${s[2]}</svg><h3>${s[0]}</h3><p>${s[1]}</p></li>`).join('');
+$('stages').innerHTML=[['One drone','Flies in PX4\'s built-in simulator. Gazebo is next.','In progress'],['Three drones','Shared coordinates and collision avoidance.'],['First deployment','A control app to start and watch missions.'],['Radio','Range, delay and packet loss between drones.'],['Mapping and search','A map per drone, merged by radio.'],['Victims and auction','Drones bid for tasks and report their plans.'],['Failure','Lost drones, cut radios, a silent PC.'],['Indoors','Rooms, doors, walls and no GPS.'],['Metrics','Time to find everyone, coverage, messages sent.']]
+.map((s,i)=>`<li class="${i?'':'now'}"><h3>${s[0]}</h3><em>${s[2]||'Planned'}</em><span>${s[1]}</span></li>`).join('');
+// Landing positions measured in simulation: east, north. Target: 10, 5.
+{const k=125,X=e=>260+(e-10)*k,Y=n=>215-(n-5)*k;
+$('land').innerHTML=`<circle cx="260" cy="215" r="${1.5*k}" fill="#bdd3a7"/><circle cx="260" cy="215" r="${k}" fill="#cfdfbd"/><circle cx="260" cy="215" r="${k/2}" fill="#e9f0df"/><path d="M260 199v32M244 215h32" stroke="#12352f" stroke-width="4"/>`+[[9.87,5.12],[9.5,5.5],[9.6,5.63],[9.87,5.28],[9.6,4.94]].map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="10" fill="#ff5a1f" stroke="#fff" stroke-width="3"/>`).join('')+`<g font-family="Overpass,sans-serif" font-size="17" fill="#10231f"><text x="284" y="221">Target</text><text x="260" y="${215+k-10}" text-anchor="middle">1 m</text><text x="260" y="${215+1.5*k-12}" text-anchor="middle">1.5 m limit</text></g>`;}
+
+const cv=$('c'),g=cv.getContext('2d'),off=document.createElement('canvas'),og=off.getContext('2d');
+const N=5,C=12,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const bands=[[233,240,223],[214,228,196],[189,211,167],[163,192,141],[138,172,120]];
+let W=0,H=0,cols=0,rows=0,t=0,D=[],B,V=[],R=0,S=0,only=false,img,links=[],lastX=0,doneAt=0;
+const hill=(x,y)=>Math.sin(x*.0105+1)*Math.cos(y*.012-.6)+.55*Math.sin((x+y)*.019)+.3*Math.cos(x*.031-y*.017);
+const know=()=>({map:new Uint8Array(cols*rows),tasks:V.map(()=>null),peers:{}});
+function start(){
+  const r=cv.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=W*q;cv.height=H*q;g.setTransform(q,0,0,q,0,0);
+  cols=Math.ceil(W/C);rows=Math.ceil(H/C);off.width=cols;off.height=rows;img=og.createImageData(cols,rows);
+  R=Math.max(120,Math.min(W,H)*.36);S=Math.max(34,Math.min(W,H)*.075);t=0;doneAt=0;links=[];lastX=0;
+  V=[];for(let n=0;V.length<5&&n<999;n++){const v={x:40+Math.random()*(W-80),y:80+Math.random()*(H-150)};if(Math.hypot(v.x-46,v.y-H+46)>150&&V.every(o=>Math.hypot(o.x-v.x,o.y-v.y)>Math.min(W,H)*.2))V.push(v)}
+  B={id:-1,x:46,y:H-46,on:true,...know()};
+  D=Array.from({length:N},(_,i)=>({id:i,x:70+i*20,y:H-60-i*14,on:true,goal:null,think:0,job:-1,hold:0,plan:'starting',a:0,...know()}));
+}
+const live=k=>k&&!k.done&&k.owner>=0&&t-k.t<5;
+function mergeTask(a,b){if(!b)return a;if(!a)return{...b};if(a.done||b.done)return{...a,done:true};
+  if(a.owner===b.owner)return b.t>a.t?{...b}:a;if(!live(b))return a;if(!live(a))return{...b};
+  return b.bid<a.bid||(b.bid===a.bid&&b.owner<a.owner)?{...b}:a}
+function hear(a,b){for(let i=0;i<a.map.length;i++)a.map[i]|=b.map[i];a.tasks=a.tasks.map((k,i)=>mergeTask(k,b.tasks[i]));
+  for(const i in b.peers)if(+i!==a.id&&(!a.peers[i]||b.peers[i].t>a.peers[i].t))a.peers[i]={...b.peers[i]};
+  if(b.id>=0)a.peers[b.id]={x:b.x,y:b.y,goal:b.goal,plan:b.plan,t}}
+function look(d){const m=Math.ceil(S/C),cx=d.x/C|0,cy=d.y/C|0;for(let j=-m;j<=m;j++)for(let i=-m;i<=m;i++){const x=cx+i,y=cy+j;if(x>=0&&y>=0&&x<cols&&y<rows&&Math.hypot(i,j)*C<=S)d.map[y*cols+x]=1}
+  V.forEach((v,i)=>{if(!d.tasks[i]&&Math.hypot(v.x-d.x,v.y-d.y)<S)d.tasks[i]={owner:-1,bid:0,t:-9,done:false}})}
+const place=p=>{const a=p.y<H/3?'north':p.y>H*2/3?'south':'',b=p.x<W/3?'west':p.x>W*2/3?'east':'';return a&&b?a+'-'+b:a||b||'centre'};
+function think(d){
+  if(d.job>=0){const k=d.tasks[d.job];if(!k||k.done||k.owner!==d.id)d.job=-1}
+  if(d.job<0){let best=-1,bd=1e9;d.tasks.forEach((k,i)=>{if(!k||k.done)return;const c=Math.hypot(V[i].x-d.x,V[i].y-d.y);if((!live(k)||c<k.bid*.7)&&c<bd){best=i;bd=c}});
+    if(best>=0){d.job=best;d.hold=0;d.tasks[best]={...d.tasks[best],owner:d.id,bid:bd,t}}}
+  if(d.job>=0){d.tasks[d.job].t=t;d.goal={x:V[d.job].x,y:V[d.job].y};d.plan='going to victim '+(d.job+1);return}
+  let bs=1e9,bg=null;const near=Object.values(d.peers).filter(p=>t-p.t<6&&p.goal);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(!d.map[y*cols+x]){const X=(x+.5)*C,Y=(y+.5)*C;let c=Math.hypot(X-d.x,Y-d.y);if(d.goal)c+=.35*Math.hypot(X-d.goal.x,Y-d.goal.y);
+    for(const p of near)c+=Math.max(0,R*.9-Math.hypot(X-p.goal.x,Y-p.goal.y))*1.3;if(c<bs){bs=c;bg={x:X,y:Y}}}
+  if(bg){d.goal=bg;d.plan='searching '+place(bg)}else{d.goal={x:B.x+34+d.id*26,y:B.y-30-d.id*16};d.plan='area done, returning'}
+}
+function step(dt){
+  t+=dt;
+  for(const d of D){if(!d.on)continue;look(d);d.think-=dt;if(d.think<=0){d.think=.5+Math.random()*.2;think(d)}
+    let vx=0,vy=0;if(d.goal){const x=d.goal.x-d.x,y=d.goal.y-d.y,l=Math.hypot(x,y);if(l>4){const s=Math.min(62,l*3);vx=x/l*s;vy=y/l*s}
+      if(d.job>=0&&l<9){d.hold+=dt;if(d.hold>1.6){d.tasks[d.job].done=true;d.job=-1;d.think=0}}}
+    for(const p of Object.values(d.peers))if(t-p.t<1){const x=d.x-p.x,y=d.y-p.y,l=Math.hypot(x,y)||1;if(l<34){vx+=x/l*(34-l)*3;vy+=y/l*(34-l)*3}}
+    d.x=Math.max(12,Math.min(W-12,d.x+vx*dt));d.y=Math.max(12,Math.min(H-40,d.y+vy*dt))}
+  if(t-lastX>.25){lastX=t;links=[];const A=[B,...D].filter(a=>a.on);for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const a=A[i],b=A[j];if(Math.hypot(a.x-b.x,a.y-b.y)<R){links.push([a,b]);if(Math.random()>.1)hear(a,b);if(Math.random()>.1)hear(b,a)}}}
+}
+const union=()=>{const m=new Uint8Array(cols*rows);for(const d of [B,...D])for(let i=0;i<m.length;i++)m[i]|=d.map[i];return m};
+function draw(){
+  const m=only?B.map:union(),p=img.data;let known=0;
+  for(let y=0,i=0;y<rows;y++)for(let x=0;x<cols;x++,i++){const k=i*4;if(m[i]){known++;const b=bands[Math.max(0,Math.min(4,Math.floor((hill(x*C,y*C)+1.5)*1.65)))];p[k]=b[0];p[k+1]=b[1];p[k+2]=b[2]}else{const s=(x+y)%2?0:3;p[k]=18+s;p[k+1]=53+s;p[k+2]=47+s}p[k+3]=255}
+  og.putImageData(img,0,0);g.imageSmoothingEnabled=false;g.drawImage(off,0,0,cols*C,rows*C);
+  g.lineCap='round';g.font='700 15px Overpass,sans-serif';g.textAlign='center';
+  for(const [a,b] of links){if(!a.on||!b.on)continue;g.strokeStyle='#ff5a1f';g.globalAlpha=.75;g.lineWidth=2;g.setLineDash([4,6]);g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()}
+  g.setLineDash([]);g.globalAlpha=1;
+  let reached=0;V.forEach((v,i)=>{const ks=(only?[B]:[B,...D]).map(d=>d.tasks[i]).filter(Boolean);if(!ks.length)return;const ok=ks.some(k=>k.done);reached+=ok;
+    g.fillStyle=ok?'#12352f':'#ff5a1f';g.beginPath();g.arc(v.x,v.y,13,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke();g.beginPath();if(ok){g.moveTo(v.x-5,v.y);g.lineTo(v.x-1,v.y+4);g.lineTo(v.x+6,v.y-5)}else{g.moveTo(v.x-5,v.y);g.lineTo(v.x+5,v.y);g.moveTo(v.x,v.y-5);g.lineTo(v.x,v.y+5)}g.stroke()});
+  g.fillStyle='#fff';g.strokeStyle='#10231f';g.lineWidth=2;g.beginPath();g.rect(B.x-20,B.y-15,40,27);g.fill();g.stroke();g.fillStyle='#10231f';g.fillText('PC',B.x,B.y+4);
+  for(const d of D){let x=d.x,y=d.y;if(only){const k=B.peers[d.id];if(!k)continue;x=k.x;y=k.y}
+    g.globalAlpha=(only?t-B.peers[d.id].t>3:!d.on)?.4:1;g.strokeStyle='#10231f';g.lineWidth=4;g.beginPath();g.moveTo(x-9,y-9);g.lineTo(x+9,y+9);g.moveTo(x+9,y-9);g.lineTo(x-9,y+9);g.stroke();
+    g.lineWidth=2;for(const s of [[-9,-9],[9,-9],[-9,9],[9,9]]){g.fillStyle='#fff';g.beginPath();g.arc(x+s[0],y+s[1],6,0,7);g.fill();g.stroke()}
+    g.globalAlpha=1;g.lineWidth=4;g.strokeStyle='#fff';g.strokeText(d.id+1,x,y+32);g.fillStyle='#10231f';g.fillText(d.id+1,x,y+32)}
+  $('sA').textContent=Math.round(known/m.length*100)+'%';$('sV').textContent=reached+' of '+V.length;
+}
+$('hear').innerHTML=Array.from({length:N},(_,i)=>`<li><b>Drone ${i+1}</b><span id="p${i}"></span><button class="quiet" id="b${i}" data-i="${i}">Cut off</button></li>`).join('');
+function list(){for(let i=0;i<N;i++){const p=B.peers[i],e=$('p'+i),a=p?Math.floor(t-p.t):0,s=!p?'not heard yet':a>=3?`silent for ${a} s, last plan: ${p.plan}`:p.plan;if(e.textContent!==s)e.textContent=s;e.className=a>=8?'lost':'';const b=$('b'+i),l=D[i].on?'Cut off':'Bring back';if(b.textContent!==l)b.textContent=l}}
+const flip=i=>{const d=D[i];d.on=!d.on;d.job=-1;d.think=0;if(calm)run(3);draw();list()};
+const run=s=>{for(let i=0;i<s*30;i++)step(1/30)};
+const fresh=()=>{start();run(9);draw();list()};
+$('hear').onclick=e=>{const i=e.target.dataset?.i;if(i)flip(+i)};
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let b=-1,bd=36;D.forEach((d,i)=>{const l=Math.hypot(d.x-x,d.y-y);if(l<bd){bd=l;b=i}});if(b>=0)flip(b)};
+$('again').onclick=fresh;$('view').onclick=()=>{only=!only;$('view').setAttribute('aria-pressed',only);$('view').textContent=only?'Show everything':'Show only what the PC knows';draw()};
+if(calm){const b=document.createElement('button');b.className='quiet';b.id='more';b.textContent='Advance 5 seconds';b.onclick=()=>{run(5);draw();list()};$('view').after(b)}
+fresh();
+let seen=true,last=0,lt=0;const io=new IntersectionObserver(e=>{seen=e[0].isIntersecting});io.observe(cv.parentElement);
+let ow=W,oh=H;const ro=new ResizeObserver(()=>{const r=cv.getBoundingClientRect();if(Math.abs(r.width-ow)>2||Math.abs(r.height-oh)>90){ow=r.width;oh=r.height;fresh()}});ro.observe(cv);
+if(!calm)requestAnimationFrame(function f(n){const dt=Math.min(.05,(n-last)/1000||0);last=n;if(seen&&!document.hidden){step(dt);draw();if(n-lt>300){lt=n;list()}}requestAnimationFrame(f)});
+window.__sim={run:s=>{run(s);draw();list()},cut:i=>flip(i),state:()=>({t,area:$('sA').textContent,v:$('sV').textContent,bad:D.some(d=>!isFinite(d.x)),plans:D.map(d=>d.plan)})};
+}
+</script>
+</body>
+</html>
